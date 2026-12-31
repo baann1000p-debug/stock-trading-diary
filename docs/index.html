@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'"
+    />
+    <title>売買日記</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div><span class="mark">↗</span> 売買日記</div>
+      <button id="logout" hidden>接続を解除</button>
+    </header>
+    <main>
+      <form id="connect" class="card" autocomplete="off">
+        <small>TRADING JOURNAL</small>
+        <h1>日記を開く</h1>
+        <p>取引を同期した非公開リポジトリに接続します。日記の公開サイト名と保存先は異なります。</p>
+        <label
+          >所有者 / リポジトリ<input
+            id="repo"
+            placeholder="owner/private-repository"
+            required
+            pattern="[A-Za-z0-9_\-]+/[A-Za-z0-9_.\-]+"
+        /></label>
+        <label
+          >アプリのユーザーID<input
+            id="uid"
+            placeholder="数字で入力"
+            required
+            inputmode="numeric"
+            pattern="[1-9][0-9]*"
+        /></label>
+        <label
+          >GitHub アクセストークン<input id="token" type="password" autocomplete="off" required
+        /></label>
+        <p>
+          トークンは GitHub API
+          にだけ送信し、ブラウザには保存しません。対象のリポジトリに限定したトークンを使用してください。
+        </p>
+        <button class="primary">日記を開く</button>
+        <button type="button" id="demo">サンプルで試す</button>
+      </form>
+      <p id="status" role="status"></p>
+      <section id="workspace" hidden>
+        <aside>
+          <div class="tools">
+            <input
+              aria-label="銘柄検索"
+              placeholder="銘柄名・コードで検索"
+              id="search"
+              type="search"
+            />
+            <select aria-label="状態" id="state">
+              <option value="">すべて</option>
+              <option>保有中</option>
+              <option>決済済</option>
+            </select>
+          </div>
+          <div id="list"></div>
+        </aside>
+        <article class="card" hidden>
+          <small id="meta"></small>
+          <h1 id="title"></h1>
+          <dl id="facts"></dl>
+          <div id="sales"></div>
+          <details>
+            <summary>エントリー時の判断材料</summary>
+            <p id="analysis"></p>
+          </details>
+          <form id="editor" autocomplete="off">
+            <label
+              >売買メモ<textarea
+                id="note"
+                rows="10"
+                placeholder="購入理由、保有中の気づき、決済後の振り返りを記録しましょう。"
+              ></textarea>
+            </label>
+            <button class="primary" id="save">メモを保存</button>
+            <p id="message" role="status"></p>
+          </form>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "stock-trading-diary",
+  "private": true,
+  "scripts": { "test": "jest --runInBand" },
+  "jest": { "testEnvironment": "jsdom" },
+  "devDependencies": { "jest": "30.4.2", "jest-environment-jsdom": "30.4.1" }
+}
