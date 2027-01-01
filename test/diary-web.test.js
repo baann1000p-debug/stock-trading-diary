@@ -13,10 +13,31 @@ beforeEach(() => {
 });
 test('サンプルの閲覧と保存はGitHubへ送信しない', async () => {
   await document.getElementById('demo').onclick();
+  expect(document.querySelector('#profit').textContent).toBe('4,300円');
+  expect(document.querySelector('#holdings').textContent).toBe('1件');
+  expect(document.querySelector('#sold').textContent).toBe('1回');
+  expect(document.querySelectorAll('#picks h2')).toHaveLength(2);
   const note = document.getElementById('note');
   expect(note.value).toContain('購入理由');
   note.value = 'サンプル';
   await document.getElementById('editor').onsubmit({ preventDefault() {} });
+  expect(fetch).not.toHaveBeenCalled();
+});
+test('メニューごとに表示を切り替え、未保存のメモを保持する', async () => {
+  await document.querySelector('#demo').onclick();
+  const [overview, news, picks] = document.querySelectorAll('#menu button');
+  const visible = () => Array.from(document.querySelectorAll('main > section:not([hidden])'), el => el.id);
+  expect(visible()).toEqual(['dashboard', 'workspace']);
+  document.querySelector('#note').value = '編集中';
+  news.click();
+  expect(visible()).toEqual(['news-panel']);
+  expect(document.querySelector('#news').textContent).not.toContain('DEMO1');
+  picks.click();
+  expect(visible()).toEqual(['picks-panel']);
+  expect(document.querySelector('#picks').textContent).toContain('推薦理由');
+  overview.click();
+  expect(visible()).toEqual(['dashboard', 'workspace']);
+  expect(document.querySelector('#note').value).toBe('編集中');
   expect(fetch).not.toHaveBeenCalled();
 });
 test('公開リポジトリにはアクセスを続けない', async () => {
@@ -45,6 +66,7 @@ test('日記の接続・日本語メモの保存・競合時の保持・絞り�
     .mockResolvedValueOnce(reply({ private: true, visibility: 'private' }))
     .mockResolvedValueOnce(reply(data))
     .mockResolvedValueOnce(reply(null, 404))
+    .mockResolvedValueOnce(reply(null, 404))
     .mockResolvedValueOnce(reply({ private: true, visibility: 'private' }))
     .mockResolvedValueOnce(reply({ content: { sha: 'new' } }))
     .mockResolvedValueOnce(reply({ private: true, visibility: 'private' }))
@@ -54,17 +76,18 @@ test('日記の接続・日本語メモの保存・競合時の保持・絞り�
   get('token').value = 'dummy';
   const event = { preventDefault: jest.fn() };
   await get('connect').onsubmit(event);
+  expect(get('news').textContent).toContain('未同期');
   expect(get('token').value).toBe('');
   expect(get('title').textContent).toBe('<img src=x>');
   expect(get('title').children).toHaveLength(0);
   get('note').value = '購入理由';
   await get('editor').onsubmit(event);
-  const [url, opts] = fetch.mock.calls[4];
+  const [url, opts] = fetch.mock.calls[5];
   expect(url).toMatch(/journal\/3\/notes\/r-1.md$/);
   expect(Buffer.from(JSON.parse(opts.body).content, 'base64').toString()).toBe('購入理由');
   get('note').value = '未保存のメモ';
   await get('editor').onsubmit(event);
-  expect(JSON.parse(fetch.mock.calls[6][1].body).sha).toBe('new');
+  expect(JSON.parse(fetch.mock.calls[7][1].body).sha).toBe('new');
   expect(get('note').value).toBe('未保存のメモ');
   expect(get('message').textContent).toMatch(/最新版/);
   get('state').value = '決済済';

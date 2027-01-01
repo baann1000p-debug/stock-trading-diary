@@ -20,7 +20,7 @@
       <form id="connect" class="card" autocomplete="off">
         <small>TRADING JOURNAL</small>
         <h1>日記を開く</h1>
-        <p>取引を同期した非公開リポジトリに接続します。日記の公開サイト名と保存先は異なります。</p>
+        <p>非公開リポジトリに接続して、運営状況とマクロニュース、推薦銘柄とその理由を確認できます。</p>
         <label
           >所有者 / リポジトリ<input
             id="repo"
@@ -47,6 +47,30 @@
         <button type="button" id="demo">サンプルで試す</button>
       </form>
       <p id="status" role="status"></p>
+      <nav id="menu" aria-label="表示メニュー" hidden>
+        <button aria-controls="dashboard workspace">運営状況</button>
+        <button aria-controls="news-panel">ニュース</button>
+        <button aria-controls="picks-panel">推薦銘柄</button>
+      </nav>
+      <section id="news-panel" hidden>
+        <h1>マクロニュース</h1>
+        <p class="as-of"></p>
+        <div id="news" class="feed"></div>
+      </section>
+      <section id="picks-panel" hidden>
+        <h1>推薦銘柄</h1>
+        <p class="as-of"></p>
+        <div id="picks" class="feed"></div>
+      </section>
+      <section id="dashboard" hidden>
+        <h1>運営状況</h1>
+        <dl class="card">
+          <div><dt>保有中の建玉</dt><dd id="holdings"></dd></div>
+          <div><dt>決済回数</dt><dd id="sold"></dd></div>
+          <div><dt>通算確定損益（税引前）</dt><dd id="profit"></dd></div>
+        </dl>
+        <h2>取引一覧・売買メモ</h2>
+      </section>
       <section id="workspace" hidden>
         <aside>
           <div class="tools">

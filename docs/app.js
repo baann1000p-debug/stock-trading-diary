@@ -42,9 +42,7 @@
       },
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (response.status === 404 && path.endsWith('.md') && !body) return null;
-    if (response.status === 404 && raw)
-      throw Error('取引データが見つかりません。ユーザーIDと初回同期の完了を確認してください。');
+    if (response.status === 404 && !body && (raw || path.endsWith('.md'))) return null;
     if (!response.ok) {
       if ([409, 422].includes(response.status))
         throw Error('保存できません。メモをコピーし、再接続して最新版を確認してください。');
@@ -158,12 +156,73 @@
     }
   }
 
-  async function showDiary(records) {
+  function selectMenu(selected) {
+    for (const button of document.querySelectorAll('#menu button')) {
+      const active = button === selected;
+      button.setAttribute('aria-current', String(active));
+      for (const id of button.getAttribute('aria-controls').split(' ')) {
+        document.getElementById(id).hidden = !active;
+      }
+    }
+  }
+  for (const button of document.querySelectorAll('#menu button')) {
+    button.onclick = () => selectMenu(button);
+  }
+
+  function renderNews(snapshot) {
+    const news = $('#news');
+    const picks = $('#picks');
+    news.replaceChildren();
+    picks.replaceChildren();
+    for (const label of document.querySelectorAll('.as-of')) {
+      label.textContent = snapshot?.created_at ? '分析日 ' + date(snapshot.created_at) : '';
+    }
+    const topics = snapshot?.macroNewsAnalysis;
+    if (!Array.isArray(topics) || !topics.length) {
+      news.textContent = snapshot ? 'マクロニュースはありません。' : 'マクロニュースは未同期です。';
+      picks.textContent = snapshot ? '推薦銘柄はありません。' : '推薦銘柄は未同期です。';
+      return;
+    }
+    function add(parent, tag, text) {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      parent.append(element);
+      return element;
+    }
+    for (const topic of topics) {
+      if (!topic) continue;
+      const card = add(news, 'section', '');
+      card.className = 'card';
+      add(card, 'h2', topic.newsTitle || '見出しなし');
+      if (topic.newsSummary) add(card, 'p', topic.newsSummary);
+      if (!Array.isArray(topic.recommendedStocks)) continue;
+      for (const stock of topic.recommendedStocks) {
+        if (!stock) continue;
+        const pick = add(picks, 'section', '');
+        pick.className = 'card';
+        add(pick, 'h2', [stock.ticker, stock.name].filter(Boolean).join(' '));
+        add(pick, 'p', '推薦理由　' + (stock.reason || '記録なし'));
+        if (topic.newsTitle) add(pick, 'small', '関連ニュース　' + topic.newsTitle);
+      }
+    }
+    if (!picks.childElementCount) picks.textContent = '推薦銘柄はありません。';
+  }
+
+  async function showDiary(records, snapshot) {
     const latest = (e) => e.sales.at(-1)?.sold_at || e.entry_date || '';
     entries = records.sort((a, b) => latest(b).localeCompare(latest(a)));
+    const sales = entries.flatMap((e) => e.sales);
+    $('#holdings').textContent = entries.filter((e) => state(e) === '保有中').length + '件';
+    $('#sold').textContent = sales.length + '回';
+    $('#profit').textContent = sales.some((s) => s.realized_pnl == null)
+      ? '—'
+      : number(sales.reduce((sum, s) => sum + Number(s.realized_pnl), 0)) + '円';
+    renderNews(snapshot);
+    $('#menu').hidden = false;
+    selectMenu($('#menu button'));
     renderList();
     $('#connect').hidden = true;
-    $('#workspace').hidden = $('#logout').hidden = false;
+    $('#logout').hidden = false;
     status.textContent = demo
       ? 'サンプル表示中。メモはこのページを閉じると消えます。'
       : entries.length + '件の取引';
@@ -178,38 +237,61 @@
       'example-1',
       '購入理由\n出来高と高値の更新を確認した。\n\n次に確認すること\n決算前に保有方針を見直す。'
     );
-    return showDiary([
+    return showDiary(
+      [
+        {
+          id: 'example-1',
+          ticker: 'DEMO1',
+          name: '青葉工業（架空）',
+          side: 'BUY',
+          entry_date: '2026-04-08',
+          entry_price: 1240,
+          close_price: 1268,
+          remaining: 100,
+          reason: '直近の高値を更新',
+          sales: [],
+        },
+        {
+          id: 'example-2',
+          ticker: 'DEMO2',
+          name: 'みなと電機（架空）',
+          side: 'BUY',
+          entry_date: '2026-03-18',
+          entry_price: 810,
+          remaining: 0,
+          sales: [
+            {
+              sold_at: '2026-04-03',
+              entry_price: 810,
+              quantity: 100,
+              sell_price: 853,
+              realized_pnl: 4300,
+            },
+          ],
+        },
+      ],
       {
-        id: 'example-1',
-        ticker: 'DEMO1',
-        name: '青葉工業（架空）',
-        side: 'BUY',
-        entry_date: '2026-04-08',
-        entry_price: 1240,
-        close_price: 1268,
-        remaining: 100,
-        reason: '直近の高値を更新',
-        sales: [],
-      },
-      {
-        id: 'example-2',
-        ticker: 'DEMO2',
-        name: 'みなと電機（架空）',
-        side: 'BUY',
-        entry_date: '2026-03-18',
-        entry_price: 810,
-        remaining: 0,
-        sales: [
+        created_at: '2026-04-08',
+        macroNewsAnalysis: [
           {
-            sold_at: '2026-04-03',
-            entry_price: 810,
-            quantity: 100,
-            sell_price: 853,
-            realized_pnl: 4300,
+            newsTitle: '国内の設備投資計画が拡大（架空）',
+            newsSummary: '製造業で工場の自動化に向けた投資計画が相次いでいます。',
+            recommendedStocks: [
+              {
+                ticker: 'DEMO1',
+                name: '青葉工業（架空）',
+                reason: '自動組立ラインの新設で、同社の搬送装置の受注増が見込まれます。',
+              },
+              {
+                ticker: 'DEMO2',
+                name: 'みなと電機（架空）',
+                reason: '既存設備の更新に伴い、制御センサーの需要拡大が期待されます。',
+              },
+            ],
           },
         ],
-      },
-    ]);
+      }
+    );
   };
 
   $('#connect').onsubmit = async (event) => {
@@ -223,10 +305,27 @@
     $('#token').value = '';
     try {
       await checkPrivate();
-      const data = JSON.parse(await api(folder + '/trades.json', null, true));
+      const [raw, snapshot] = await Promise.all([
+        api(folder + '/trades.json', null, true),
+        api(folder + '/dashboard.json', null, true)
+          .then(JSON.parse)
+          .catch(() => undefined),
+      ]);
+      const newsError = snapshot !== null && !Array.isArray(snapshot?.macroNewsAnalysis);
+      if (raw === null && (!snapshot || newsError))
+        throw Error('データが見つかりません。ユーザーIDと初回同期の完了を確認してください。');
+      const data = raw === null ? { version: 1, entries: [] } : JSON.parse(raw);
       if (data.version !== 1 || !Array.isArray(data.entries)) throw Error('未対応の形式です');
       busy = false;
-      await showDiary(data.entries);
+      await showDiary(data.entries, newsError ? null : snapshot);
+      if (raw === null) {
+        status.textContent = '取引は未同期です。';
+        for (const field of document.querySelectorAll('#dashboard dd')) field.textContent = '—';
+      }
+      if (newsError) {
+        $('#news').textContent = 'マクロニュースを読み込めませんでした。';
+        $('#picks').textContent = '推薦銘柄を読み込めませんでした。';
+      }
     } catch (err) {
       token = '';
       status.textContent = err.message;
