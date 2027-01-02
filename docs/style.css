@@ -137,6 +137,38 @@ h1 {
   margin: 0 0 12px;
   font-size: 21px;
 }
+#profit-history {
+  margin-bottom: 28px;
+  padding: 18px;
+}
+#history-scroll {
+  max-height: 320px;
+  overflow: auto;
+}
+#profit-history table {
+  width: 100%;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#profit-history :is(th, td) {
+  text-align: right;
+  padding: 10px 8px;
+  border-bottom: 1px solid #e4eae7;
+}
+#profit-history :first-child:is(th, td) {
+  text-align: left;
+}
+#profit-history thead th {
+  position: sticky;
+  top: 0;
+  background: #f3f6f5;
+  font-size: 13px;
+}
+#profit-history .loss {
+  color: #ad3535;
+}
+#periods,
 #menu {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -146,6 +178,7 @@ h1 {
 #menu button {
   padding: 12px 4px;
 }
+#periods button[aria-pressed='true'],
 #menu button[aria-current='true'] {
   background: #106854;
   color: white;

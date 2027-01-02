@@ -4,10 +4,7 @@ const { TextEncoder, TextDecoder } = require('node:util');
 Object.assign(global, { TextEncoder, TextDecoder });
 beforeEach(() => {
   jest.resetModules();
-  document.body.innerHTML = fs.readFileSync(
-    path.resolve(__dirname, '../docs/index.html'),
-    'utf8'
-  );
+  document.body.innerHTML = fs.readFileSync(path.resolve(__dirname, '../docs/index.html'), 'utf8');
   global.fetch = jest.fn();
   require('../docs/app');
 });
@@ -15,7 +12,7 @@ test('サンプルの閲覧と保存はGitHubへ送信しない', async () => {
   await document.getElementById('demo').onclick();
   expect(document.querySelector('#profit').textContent).toBe('4,300円');
   expect(document.querySelector('#holdings').textContent).toBe('1件');
-  expect(document.querySelector('#sold').textContent).toBe('1回');
+  expect(document.querySelector('#sold').textContent).toBe('3回');
   expect(document.querySelectorAll('#picks h2')).toHaveLength(2);
   const note = document.getElementById('note');
   expect(note.value).toContain('購入理由');
@@ -23,10 +20,58 @@ test('サンプルの閲覧と保存はGitHubへ送信しない', async () => {
   await document.getElementById('editor').onsubmit({ preventDefault() {} });
   expect(fetch).not.toHaveBeenCalled();
 });
+const historyRows = () =>
+  Array.from(document.querySelectorAll('#history-rows tr'), (row) =>
+    Array.from(row.cells, (cell) => cell.textContent)
+  );
+
+test('決済ごとの損益を日・週・月別に集計し、期間末の累計を表示する', async () => {
+  await document.querySelector('#demo').onclick();
+  expect(historyRows()).toEqual([
+    ['2026-04-03', '1回', '4,300円', '4,300円'],
+    ['2026-03-31', '1回', '800円', '0円'],
+    ['2026-03-27', '1回', '-800円', '-800円'],
+  ]);
+  document.querySelector('[data-period="week"]').click();
+  expect(historyRows()).toEqual([
+    ['2026-03-30 ～ 2026-04-05', '2回', '5,100円', '4,300円'],
+    ['2026-03-23 ～ 2026-03-29', '1回', '-800円', '-800円'],
+  ]);
+  document.querySelector('[data-period="month"]').click();
+  expect(historyRows()).toEqual([
+    ['2026-04', '1回', '4,300円', '4,300円'],
+    ['2026-03', '2回', '0円', '0円'],
+  ]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test('日本時間の月曜午前0時で週を分け、損益不明をゼロ扱いしない', async () => {
+  const sales = [
+    { sold_at: '2026-05-31T14:59:59Z', realized_pnl: '100' },
+    { sold_at: '2026-05-31T15:00:00Z', realized_pnl: null },
+    { sold_at: '2026-06-01T01:00:00Z', realized_pnl: '50' },
+  ];
+  const entries = [{ id: 'r-2', ticker: '1234', remaining: 0, sales }];
+  fetch
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ private: true, visibility: 'private' }),
+    })
+    .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ version: 1, entries }) })
+    .mockResolvedValue({ status: 404 });
+  await document.querySelector('#connect').onsubmit({ preventDefault() {} });
+  expect(historyRows()[0]).toEqual(['2026-06-01', '2回', '—', '—']);
+  document.querySelector('[data-period="week"]').click();
+  expect(historyRows()).toEqual([
+    ['2026-06-01 ～ 2026-06-07', '2回', '—', '—'],
+    ['2026-05-25 ～ 2026-05-31', '1回', '100円', '100円'],
+  ]);
+});
 test('メニューごとに表示を切り替え、未保存のメモを保持する', async () => {
   await document.querySelector('#demo').onclick();
   const [overview, news, picks] = document.querySelectorAll('#menu button');
-  const visible = () => Array.from(document.querySelectorAll('main > section:not([hidden])'), el => el.id);
+  const visible = () =>
+    Array.from(document.querySelectorAll('main > section:not([hidden])'), (el) => el.id);
   expect(visible()).toEqual(['dashboard', 'workspace']);
   document.querySelector('#note').value = '編集中';
   news.click();

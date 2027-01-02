@@ -91,9 +91,7 @@
     const facts = $('#facts');
     facts.replaceChildren();
     const total = entry.sales.reduce((n, s) => n + Number(s.quantity), Number(entry.remaining));
-    const pnl = entry.sales.some((s) => s.realized_pnl == null)
-      ? null
-      : entry.sales.reduce((n, s) => n + Number(s.realized_pnl), 0);
+    const pnl = totalProfit(entry.sales);
     for (const [label, value] of Object.entries({
       建日: entry.entry_date || '—',
       建値: number(entry.entry_price),
@@ -208,15 +206,75 @@
     if (!picks.childElementCount) picks.textContent = '推薦銘柄はありません。';
   }
 
+  function totalProfit(sales) {
+    return sales.some((s) => s.realized_pnl == null || !Number.isFinite(Number(s.realized_pnl)))
+      ? null
+      : sales.reduce((sum, s) => sum + Number(s.realized_pnl), 0);
+  }
+
+  const tokyoDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' });
+  function periodLabel(value, unit) {
+    const sold = new Date(value);
+    if (!value || isNaN(sold.getTime())) return '日付不明';
+    const day = tokyoDay.format(sold);
+    if (unit === 'day') return day;
+    if (unit === 'month') return day.slice(0, 7);
+    // 日本時間の日付を基準に、端末のタイムゾーンに依存せず月曜と日曜を求める。
+    const monday = new Date(day);
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const sunday = new Date(monday);
+    sunday.setUTCDate(monday.getUTCDate() + 6);
+    return monday.toISOString().slice(0, 10) + ' ～ ' + sunday.toISOString().slice(0, 10);
+  }
+
+  function showHistory(sales, selected) {
+    const unit = selected.dataset.period;
+    for (const button of document.querySelectorAll('#periods button')) {
+      button.setAttribute('aria-pressed', String(button === selected));
+    }
+    const groups = new Map();
+    for (const sale of sales) {
+      const label = periodLabel(sale.sold_at, unit);
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(sale);
+    }
+    const rows = $('#history-rows');
+    rows.replaceChildren();
+    $('#history-scroll').hidden = !sales.length;
+    $('#history-scroll').scrollTop = 0;
+    $('#period-info').textContent = sales.length
+      ? '日本時間の決済日で集計。' +
+        (unit === 'week' ? '週は月曜から日曜まで。' : '') +
+        '決済のある期間のみ表示します。'
+      : '決済履歴はありません。';
+    let cumulative = groups.has('日付不明') ? null : 0;
+    for (const label of [...groups.keys()].sort()) {
+      const group = groups.get(label);
+      const profit = totalProfit(group);
+      cumulative = cumulative == null || profit == null ? null : cumulative + profit;
+      const row = rows.insertRow(0);
+      row.insertCell().textContent = label;
+      row.insertCell().textContent = group.length + '回';
+      for (const amount of [profit, cumulative]) {
+        const cell = row.insertCell();
+        cell.textContent = amount == null ? '—' : number(amount) + '円';
+        if (amount < 0) cell.className = 'loss';
+      }
+    }
+  }
+
   async function showDiary(records, snapshot) {
     const latest = (e) => e.sales.at(-1)?.sold_at || e.entry_date || '';
     entries = records.sort((a, b) => latest(b).localeCompare(latest(a)));
     const sales = entries.flatMap((e) => e.sales);
     $('#holdings').textContent = entries.filter((e) => state(e) === '保有中').length + '件';
     $('#sold').textContent = sales.length + '回';
-    $('#profit').textContent = sales.some((s) => s.realized_pnl == null)
-      ? '—'
-      : number(sales.reduce((sum, s) => sum + Number(s.realized_pnl), 0)) + '円';
+    const profit = totalProfit(sales);
+    $('#profit').textContent = profit == null ? '—' : number(profit) + '円';
+    for (const button of document.querySelectorAll('#periods button')) {
+      button.onclick = () => showHistory(sales, button);
+    }
+    showHistory(sales, $('#periods button'));
     renderNews(snapshot);
     $('#menu').hidden = false;
     selectMenu($('#menu button'));
@@ -260,6 +318,20 @@
           entry_price: 810,
           remaining: 0,
           sales: [
+            {
+              sold_at: '2026-03-27',
+              entry_price: 810,
+              quantity: 100,
+              sell_price: 802,
+              realized_pnl: -800,
+            },
+            {
+              sold_at: '2026-03-31',
+              entry_price: 810,
+              quantity: 100,
+              sell_price: 818,
+              realized_pnl: 800,
+            },
             {
               sold_at: '2026-04-03',
               entry_price: 810,
@@ -319,6 +391,7 @@
       busy = false;
       await showDiary(data.entries, newsError ? null : snapshot);
       if (raw === null) {
+        $('#profit-history').hidden = true;
         status.textContent = '取引は未同期です。';
         for (const field of document.querySelectorAll('#dashboard dd')) field.textContent = '—';
       }
