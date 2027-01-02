@@ -53,19 +53,34 @@
     return raw ? response.text() : response.json();
   }
 
+  let filter = null;
+  function periodSales(entry, period = filter) {
+    return period
+      ? entry.sales.filter((sale) => periodLabel(sale.sold_at, period.unit) === period.label)
+      : entry.sales;
+  }
+
+  function visibleEntries(period) {
+    const query = $('#search').value.trim().toLowerCase();
+    const status = $('#state').value;
+    return entries.filter((e) =>
+      (e.ticker + ' ' + (e.name || '')).toLowerCase().includes(query) &&
+      (!status || state(e) === status) &&
+      (!period || periodSales(e, period).length > 0)
+    );
+  }
+
   function renderList() {
     const list = $('#list');
     list.replaceChildren();
-    for (const e of entries) {
+    const matches = visibleEntries(filter);
+    $('article').hidden = !matches.includes(current);
+    for (const e of matches) {
       const name = e.ticker + ' ' + (e.name || '');
-      if (
-        !name.toLowerCase().includes($('#search').value.trim().toLowerCase()) ||
-        ($('#state').value && state(e) !== $('#state').value)
-      )
-        continue;
       const item = document.createElement('button');
       item.textContent =
-        name + '\n' + (e.entry_date || date(e.sales[0]?.sold_at)) + '   ·   ' + state(e);
+        name + '\n' + (filter ? '決済 ' + date(periodSales(e).at(-1).sold_at)
+          : e.entry_date || date(e.sales[0]?.sold_at)) + '   ·   ' + state(e);
       item.setAttribute('aria-current', String(current === e));
       item.onclick = () => openEntry(e);
       list.append(item);
@@ -88,17 +103,23 @@
     ]
       .filter(Boolean)
       .join('  /  ');
+    renderFacts(entry);
+    await loadNote(entry);
+  }
+
+  function renderFacts(entry) {
+    const sales = periodSales(entry);
     const facts = $('#facts');
     facts.replaceChildren();
     const total = entry.sales.reduce((n, s) => n + Number(s.quantity), Number(entry.remaining));
-    const pnl = totalProfit(entry.sales);
+    const pnl = totalProfit(sales);
     for (const [label, value] of Object.entries({
       建日: entry.entry_date || '—',
       建値: number(entry.entry_price),
       合計数量: number(total),
       保有数量: number(entry.remaining),
       直近終値: number(entry.close_price),
-      確定損益: number(pnl),
+      [filter ? '期間損益' : '確定損益']: number(pnl),
     })) {
       const box = document.createElement('div'),
         dt = document.createElement('dt'),
@@ -109,7 +130,7 @@
       facts.append(box);
     }
     $('#sales').replaceChildren(
-      ...entry.sales.map((s) => {
+      ...sales.map((s) => {
         const line = document.createElement('p');
         line.textContent =
           date(s.sold_at) +
@@ -133,6 +154,9 @@
       ]
         .filter(Boolean)
         .join('\n') || '記録なし';
+  }
+
+  async function loadNote(entry) {
     note.value = saved = '';
     note.disabled = $('#save').disabled = true;
     message.textContent = '読み込み中…';
@@ -227,17 +251,60 @@
     return monday.toISOString().slice(0, 10) + ' ～ ' + sunday.toISOString().slice(0, 10);
   }
 
-  function showHistory(sales, selected) {
-    const unit = selected.dataset.period;
+  function previousPeriod(label, unit) {
+    const start = new Date(unit === 'month' ? label + '-01' : label.slice(0, 10));
+    if (unit === 'month') start.setUTCMonth(start.getUTCMonth() - 1);
+    else start.setUTCDate(start.getUTCDate() - (unit === 'week' ? 7 : 1));
+    return periodLabel(start, unit);
+  }
+
+  function selectPeriod(period, selected) {
+    if (busy) return;
+    const matches = visibleEntries(period);
+    const next = matches.includes(current) ? current : matches[0];
+    if (next !== current && !mayLeave()) return;
+    filter = period;
+    $('#trade-period').textContent = filter
+      ? '決済期間　' + filter.label + '（メモは建玉ごとに共通）'
+      : 'すべての期間';
     for (const button of document.querySelectorAll('#periods button')) {
       button.setAttribute('aria-pressed', String(button === selected));
     }
+    if (next !== current) {
+      current = undefined;
+      saved = note.value = '';
+      $('article').hidden = true;
+      if (next) return openEntry(next);
+    } else if (current) {
+      renderFacts(current);
+    }
+    renderList();
+    return true;
+  }
+
+  function markPeriod() {
+    for (const button of document.querySelectorAll('#history-rows button')) {
+      const active = button.textContent === filter?.label;
+      button.setAttribute('aria-pressed', String(active));
+      button.closest('tr').classList.toggle('selected', active);
+    }
+  }
+
+  function showHistory(sales, selected) {
+    const all = selected.dataset.period === 'all';
+    const unit = all ? 'day' : selected.dataset.period;
+    const comparison = $('#periods [data-period="' + unit + '"]');
     const groups = new Map();
     for (const sale of sales) {
       const label = periodLabel(sale.sold_at, unit);
       if (!groups.has(label)) groups.set(label, []);
       groups.get(label).push(sale);
     }
+    const labels = [...groups.keys()].sort();
+    const latest = labels.filter((label) => label !== '日付不明').at(-1) || '日付不明';
+    const selection = selectPeriod(all ? null : { unit, label: latest }, selected);
+    if (!selection) return;
+    $('#comparison').textContent = comparison.textContent;
     const rows = $('#history-rows');
     rows.replaceChildren();
     $('#history-scroll').hidden = !sales.length;
@@ -245,22 +312,38 @@
     $('#period-info').textContent = sales.length
       ? '日本時間の決済日で集計。' +
         (unit === 'week' ? '週は月曜から日曜まで。' : '') +
-        '決済のある期間のみ表示します。'
+        comparison.textContent + 'は直前の期間損益との差額です。決済のない期間は0円として比較し、表では省略します。期間を選ぶと取引一覧を絞り込めます。'
       : '決済履歴はありません。';
     let cumulative = groups.has('日付不明') ? null : 0;
-    for (const label of [...groups.keys()].sort()) {
+    const profits = new Map();
+    for (const label of labels) {
       const group = groups.get(label);
       const profit = totalProfit(group);
+      let change = null;
+      if (label !== '日付不明') {
+        const previous = previousPeriod(label, unit);
+        const baseline = profits.has(previous) ? profits.get(previous) : 0;
+        if (profits.size && profit != null && baseline != null) change = profit - baseline;
+        profits.set(label, profit);
+      }
       cumulative = cumulative == null || profit == null ? null : cumulative + profit;
       const row = rows.insertRow(0);
-      row.insertCell().textContent = label;
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => {
+        if (selectPeriod({ unit, label }, comparison)) markPeriod();
+      };
+      row.insertCell().append(button);
       row.insertCell().textContent = group.length + '回';
-      for (const amount of [profit, cumulative]) {
+      for (const amount of [profit, change, cumulative]) {
         const cell = row.insertCell();
-        cell.textContent = amount == null ? '—' : number(amount) + '円';
+        const sign = cell.cellIndex === 3 && amount > 0 ? '+' : '';
+        cell.textContent = amount == null ? '—' : sign + number(amount) + '円';
         if (amount < 0) cell.className = 'loss';
       }
     }
+    markPeriod();
+    return selection;
   }
 
   async function showDiary(records, snapshot) {
@@ -272,19 +355,19 @@
     const profit = totalProfit(sales);
     $('#profit').textContent = profit == null ? '—' : number(profit) + '円';
     for (const button of document.querySelectorAll('#periods button')) {
+      button.disabled = !sales.length && button.dataset.period !== 'all';
       button.onclick = () => showHistory(sales, button);
     }
-    showHistory(sales, $('#periods button'));
+    const initialSelection = showHistory(sales, $('#periods button'));
     renderNews(snapshot);
     $('#menu').hidden = false;
     selectMenu($('#menu button'));
-    renderList();
     $('#connect').hidden = true;
     $('#logout').hidden = false;
     status.textContent = demo
       ? 'サンプル表示中。メモはこのページを閉じると消えます。'
       : entries.length + '件の取引';
-    if (entries.length) await openEntry(entries[0]);
+    await initialSelection;
   }
 
   $('#demo').onclick = () => {

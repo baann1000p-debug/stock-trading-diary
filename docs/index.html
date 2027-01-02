@@ -72,19 +72,21 @@
         <section id="profit-history" class="card">
           <h2>確定損益の内訳（税引前）</h2>
           <div id="periods" role="group" aria-label="集計単位">
-            <button data-period="day" aria-pressed="true">日別</button>
-            <button data-period="week" aria-pressed="false">週別</button>
-            <button data-period="month" aria-pressed="false">月別</button>
+            <button data-period="all" aria-pressed="true">すべて</button>
+            <button data-period="day" aria-pressed="false">前日比</button>
+            <button data-period="week" aria-pressed="false">前週比</button>
+            <button data-period="month" aria-pressed="false">前月比</button>
           </div>
           <p id="period-info"></p>
           <div id="history-scroll">
             <table aria-label="確定損益の内訳">
-              <thead><tr><th>期間</th><th>決済回数</th><th>期間損益</th><th>累計損益</th></tr></thead>
+              <thead><tr><th>期間</th><th>決済回数</th><th>期間損益</th><th id="comparison">前日比</th><th>累計損益</th></tr></thead>
               <tbody id="history-rows"></tbody>
             </table>
           </div>
         </section>
         <h2>取引一覧・売買メモ</h2>
+        <p id="trade-period" aria-live="polite"></p>
       </section>
       <section id="workspace" hidden>
         <aside>
