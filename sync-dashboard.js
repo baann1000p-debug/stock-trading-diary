@@ -38,24 +38,25 @@ async function syncDashboard(env, read, request = fetch) {
     throw Error('指定した非公開リポジトリのみ同期できます');
   const route = '/contents/journal/' + id + '/dashboard.json';
   const previous = await api(route);
-  const row = await read();
-  if (!Array.isArray(row?.news)) throw Error('マクロニュース分析がありません');
+  const row = await read(Number(id));
   const snapshot = {
     created_at: row.created_at,
-    macroNewsAnalysis: row.news.map(({ newsTitle, newsSummary, recommendedStocks }) => ({
+    macroNewsAnalysis: (row.news || []).map(({ newsTitle, newsSummary }) => ({
       newsTitle,
       newsSummary,
-      recommendedStocks: (recommendedStocks || []).map(({ ticker, name, reason }) => ({
-        ticker,
-        name,
-        reason,
-      })),
+    })),
+    recommendedStocks: row.recommendedStocks.map(({ ticker, name, reason, side, recommended_at }) => ({
+      ticker,
+      name,
+      reason,
+      side,
+      recommended_at,
     })),
   };
   const content = Buffer.from(JSON.stringify(snapshot) + '\n').toString('base64');
   if (previous?.content?.replace(/\s/g, '') === content) return '変更なし';
   await api(route, { message: 'Update diary dashboard', content, sha: previous?.sha });
-  return 'マクロニュース同期完了';
+  return 'ニュース・推薦銘柄同期完了';
 }
 
 async function main() {
@@ -75,12 +76,21 @@ async function main() {
   });
   try {
     console.log(
-      await syncDashboard(env, async () => {
+      await syncDashboard(env, async (userId) => {
         await client.connect();
         const result = await client.query(
           "SELECT created_at, macro_data->'macroNewsAnalysis' AS news FROM market_snapshots ORDER BY created_at DESC LIMIT 1"
         );
-        return result.rows[0];
+        const stocks = await client.query(
+          `SELECT s.ticker, t.name, r.ai_recommendation_reason AS reason,
+                 r.recommendation_type AS side, r.recommended_at
+          FROM recommended_stocks r JOIN screened_stocks s ON s.id = r.screened_stock_id
+          LEFT JOIN tickers t ON t.ticker = s.ticker
+          WHERE (r.user_id IS NULL OR r.user_id = $1) AND r.is_custom IS NOT TRUE
+          ORDER BY r.recommended_at DESC, r.id DESC`,
+          [userId]
+        );
+        return { ...result.rows[0], recommendedStocks: stocks.rows };
       })
     );
   } finally {

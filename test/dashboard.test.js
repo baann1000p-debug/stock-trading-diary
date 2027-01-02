@@ -30,11 +30,10 @@ test('必要な項目だけを同期し、取引未同期でもニュースと�
       news: [
         {
           newsTitle: '設備投資',
-          recommendedStocks: [
-            { ticker: 'DEMO', name: '架空', reason: '<img src=x>', memo: 'secret' },
-          ],
+          recommendedStocks: [{ ticker: 'NEWS' }],
         },
       ],
+      recommendedStocks: [{ ticker: 'DEMO', name: '架空', reason: '<img src=x>', memo: 'secret' }],
     }),
     request
   );
@@ -44,6 +43,7 @@ test('必要な項目だけを同期し、取引未同期でもニュースと�
   expect(body.sha).toBe('old');
   const json = Buffer.from(body.content, 'base64').toString();
   expect(json).not.toContain('secret');
+  expect(json).not.toContain('NEWS');
   document.body.innerHTML = require('node:fs').readFileSync(
     require.resolve('../docs/index.html'),
     'utf8'
@@ -57,8 +57,24 @@ test('必要な項目だけを同期し、取引未同期でもニュースと�
   await document.querySelector('#connect').onsubmit({ preventDefault() {} });
   expect(document.querySelector('#profit').textContent).toBe('—');
   expect(document.querySelector('#news').textContent).toBe('設備投資');
-  expect(document.querySelector('#picks').textContent).toContain(
-    'DEMO 架空推薦理由　<img src=x>関連ニュース　設備投資'
+  expect(document.querySelector('#picks').textContent).toBe(
+    'DEMO 架空推薦理由　<img src=x>'
   );
   expect(document.querySelector('#picks img')).toBeNull();
+});
+
+test.each([
+  [{ recommendedStocks: [{ ticker: 'TOOL', side: 'SELL', reason: '下落' }] }, 'TOOL売り推薦理由　下落'],
+  [{ macroNewsAnalysis: [{ recommendedStocks: [{ ticker: 'NEWS' }] }] }, '推薦銘柄は未同期です。'],
+  [{ macroNewsAnalysis: [], recommendedStocks: [] }, '推薦銘柄はありません。'],
+])('ニュースと独立して推薦銘柄を表示する %#', async (snapshot, expected) => {
+  jest.resetModules();
+  document.body.innerHTML = require('node:fs').readFileSync(require.resolve('../docs/index.html'), 'utf8');
+  global.fetch = jest.fn()
+    .mockResolvedValueOnce(reply({ private: true, visibility: 'private', full_name: 'me/private' }))
+    .mockResolvedValueOnce({ status: 404 })
+    .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify(snapshot) });
+  require('../docs/app');
+  await document.querySelector('#connect').onsubmit({ preventDefault() {} });
+  expect(document.querySelector('#picks').textContent).toBe(expected);
 });

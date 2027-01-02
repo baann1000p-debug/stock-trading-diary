@@ -108,6 +108,7 @@ test('日本時間の月曜午前0時で週を分け、損益不明をゼロ扱�
 });
 test('メニューごとに表示を切り替え、未保存のメモを保持する', async () => {
   await document.querySelector('#demo').onclick();
+  expect(document.querySelector('#workspace details')).toBeNull();
   const [overview, news, picks] = document.querySelectorAll('#menu button');
   const visible = () =>
     Array.from(document.querySelectorAll('main > section:not([hidden])'), (el) => el.id);

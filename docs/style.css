@@ -76,8 +76,7 @@ label input,
 textarea {
   margin-top: 6px;
 }
-button,
-summary {
+button {
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
@@ -249,15 +248,6 @@ dd {
   margin: 0;
   font-size: 17px;
   font-weight: bold;
-  overflow-wrap: anywhere;
-}
-details {
-  margin-top: 18px;
-  border-block: 1px solid #e4eae7;
-  padding: 14px 0;
-}
-#analysis {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 #status {
