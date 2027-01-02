@@ -25,30 +25,44 @@ const historyRows = () =>
     Array.from(row.cells, (cell) => cell.textContent)
   );
 
-test('決済ごとの損益を日・週・月別に集計し、期間末の累計を表示する', async () => {
-  await document.querySelector('#demo').onclick();
-  expect(historyRows()).toEqual([
-    ['2026-04-03', '1回', '4,300円', '+4,300円', '4,300円'],
-    ['2026-03-31', '1回', '800円', '+800円', '0円'],
-    ['2026-03-27', '1回', '-800円', '—', '-800円'],
-  ]);
-  expect(document.querySelector('#comparison').textContent).toBe('前日比');
-  document.querySelector('[data-period="week"]').click();
-  expect(document.querySelector('#comparison').textContent).toBe('前週比');
-  expect(historyRows()).toEqual([
-    ['2026-03-30 ～ 2026-04-05', '2回', '5,100円', '+5,900円', '4,300円'],
-    ['2026-03-23 ～ 2026-03-29', '1回', '-800円', '—', '-800円'],
-  ]);
+afterEach(() => jest.useRealTimers());
+
+test('前日の決済だけを銘柄と売買区分別に合算し、決済がなければ過去に遡らない', async () => {
+  jest.useFakeTimers({ now: new Date('2027-01-01T15:00:00Z') });
+  const entries = [
+    { id: 'r-1', ticker: '1234', name: '青葉', side: 'BUY', sales: [
+      { sold_at: '2026-12-31T14:59:59Z', realized_pnl: 500 },
+      { sold_at: '2026-12-31T15:00:00Z', realized_pnl: 100 },
+      { sold_at: '2027-01-01T15:00:00Z', realized_pnl: 600 },
+    ] },
+    { id: 'r-2', ticker: '1234', name: '青葉', side: 'BUY',
+      sales: [{ sold_at: '2027-01-01T14:59:59Z', realized_pnl: '200' }] },
+    { id: 'r-3', ticker: '1234', name: '青葉', side: 'SELL',
+      sales: [{ sold_at: '2027-01-01T02:00:00Z', realized_pnl: -100 }] },
+    { id: 'r-4', ticker: '5678', side: 'SELL',
+      sales: [{ sold_at: '2026-12-31T02:00:00Z', realized_pnl: 400 }] },
+  ];
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ private: true, visibility: 'private' }) })
+    .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ version: 1, entries }) })
+    .mockResolvedValue({ status: 404 });
+  await document.querySelector('#connect').onsubmit({ preventDefault() {} });
+  expect(Array.from(document.querySelectorAll('#profit-history th'), (th) => th.textContent))
+    .toEqual(['銘柄', '売買区分', '確定損益']);
+  const day = document.querySelector('[data-period="day"]');
+  day.click();
+  expect(historyRows()).toEqual([['1234 青葉', '買い', '300円'], ['1234 青葉', '売り', '-100円']]);
+  expect(document.querySelector('#period-info').textContent).toContain('2027-01-01');
   document.querySelector('[data-period="month"]').click();
-  expect(document.querySelector('#comparison').textContent).toBe('前月比');
-  expect(historyRows()).toEqual([
-    ['2026-04', '1回', '4,300円', '+4,300円', '4,300円'],
-    ['2026-03', '2回', '0円', '—', '0円'],
-  ]);
-  expect(fetch).not.toHaveBeenCalled();
+  expect(historyRows()).toEqual([['1234 青葉', '買い', '500円'], ['5678', '売り', '400円']]);
+  jest.setSystemTime(new Date('2027-01-05T00:00:00Z'));
+  day.click();
+  expect(historyRows()).toEqual([]);
+  expect(document.querySelector('#period-info').textContent).toContain('決済はありません');
+  expect(document.querySelector('#list').childElementCount).toBe(0);
 });
 
 test('期間選択で分割決済の明細と損益を絞り、すべてで保有中も表示する', async () => {
+  jest.useFakeTimers({ now: new Date('2026-04-04T00:00:00Z') });
   const $ = (selector) => document.querySelector(selector);
   await $('#demo').onclick();
   expect($('#list').childElementCount).toBe(2);
@@ -57,12 +71,15 @@ test('期間選択で分割決済の明細と損益を絞り、すべてで保�
   expect($('#title').textContent).toContain('みなと電機');
   expect($('#sales').childElementCount).toBe(1);
   expect($('#sales').textContent).toContain('2026/4/3');
+  expect(historyRows()).toEqual([['DEMO2 みなと電機（架空）', '買い', '4,300円']]);
   $('#note').value = '分割決済のメモ';
+  jest.setSystemTime(new Date('2026-04-06T00:00:00Z'));
   $('[data-period="week"]').click();
   expect($('#sales').childElementCount).toBe(2);
   expect($('#facts').textContent).toContain('期間損益5,100');
+  expect(historyRows()).toEqual([['DEMO2 みなと電機（架空）', '買い', '5,100円']]);
   $('[data-period="month"]').click();
-  $('#history-rows tr:nth-child(2) button').click();
+  expect(historyRows()).toEqual([['DEMO2 みなと電機（架空）', '買い', '0円']]);
   expect($('#trade-period').textContent).toContain('2026-03');
   expect($('#sales').childElementCount).toBe(2);
   expect($('#sales').textContent).not.toContain('2026/4/3');
@@ -85,6 +102,7 @@ test('未保存メモの破棄を取り消すと選択期間も変わらない',
 });
 
 test('日本時間の月曜午前0時で週を分け、損益不明をゼロ扱いしない', async () => {
+  jest.useFakeTimers({ now: new Date('2026-05-31T15:00:00Z') });
   const sales = [
     { sold_at: '2026-05-31T14:59:59Z', realized_pnl: '100' },
     { sold_at: '2026-05-31T15:00:00Z', realized_pnl: null },
@@ -99,12 +117,9 @@ test('日本時間の月曜午前0時で週を分け、損益不明をゼロ扱�
     .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ version: 1, entries }) })
     .mockResolvedValue({ status: 404 });
   await document.querySelector('#connect').onsubmit({ preventDefault() {} });
-  expect(historyRows()[0]).toEqual(['2026-06-01', '2回', '—', '—', '—']);
+  expect(historyRows()).toEqual([['1234', '不明', '—']]);
   document.querySelector('[data-period="week"]').click();
-  expect(historyRows()).toEqual([
-    ['2026-06-01 ～ 2026-06-07', '2回', '—', '—', '—'],
-    ['2026-05-25 ～ 2026-05-31', '1回', '100円', '—', '100円'],
-  ]);
+  expect(historyRows()).toEqual([['1234', '不明', '100円']]);
 });
 test('メニューごとに表示を切り替え、未保存のメモを保持する', async () => {
   await document.querySelector('#demo').onclick();

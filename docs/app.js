@@ -313,67 +313,42 @@
     return true;
   }
 
-  function markPeriod() {
-    for (const button of document.querySelectorAll('#history-rows button')) {
-      const active = button.textContent === filter?.label;
-      button.setAttribute('aria-pressed', String(active));
-      button.closest('tr').classList.toggle('selected', active);
-    }
-  }
-
-  function showHistory(sales, selected) {
-    const all = selected.dataset.period === 'all';
-    const unit = all ? 'day' : selected.dataset.period;
-    const comparison = $('#periods [data-period="' + unit + '"]');
-    const groups = new Map();
-    for (const sale of sales) {
-      const label = periodLabel(sale.sold_at, unit);
-      if (!groups.has(label)) groups.set(label, []);
-      groups.get(label).push(sale);
-    }
-    const labels = [...groups.keys()].sort();
-    const latest = labels.filter((label) => label !== '日付不明').at(-1) || '日付不明';
-    const selection = selectPeriod(all ? null : { unit, label: latest }, selected);
+  function showHistory(selected) {
+    const unit = selected.dataset.period;
+    const period = unit === 'all' ? null : {
+      unit,
+      label: previousPeriod(periodLabel(new Date(), unit), unit),
+    };
+    const selection = selectPeriod(period, selected);
     if (!selection) return;
-    $('#comparison').textContent = comparison.textContent;
+
+    const groups = new Map();
+    for (const entry of entries) {
+      const sales = periodSales(entry);
+      if (!sales.length) continue;
+      const side = entry.side === 'BUY' ? '買い' : entry.side === 'SELL' ? '売り' : '不明';
+      const key = JSON.stringify([entry.ticker || entry.name || entry.id, side]);
+      if (!groups.has(key)) groups.set(key, { ticker: entry.ticker, side, sales: [] });
+      const group = groups.get(key);
+      group.name ||= entry.name;
+      group.sales.push(...sales);
+    }
+
     const rows = $('#history-rows');
     rows.replaceChildren();
-    $('#history-scroll').hidden = !sales.length;
+    $('#history-scroll').hidden = !groups.size;
     $('#history-scroll').scrollTop = 0;
-    $('#period-info').textContent = sales.length
-      ? '日本時間の決済日で集計。' +
-        (unit === 'week' ? '週は月曜から日曜まで。' : '') +
-        comparison.textContent + 'は直前の期間損益との差額です。決済のない期間は0円として比較し、表では省略します。期間を選ぶと取引一覧を絞り込めます。'
-      : '決済履歴はありません。';
-    let cumulative = groups.has('日付不明') ? null : 0;
-    const profits = new Map();
-    for (const label of labels) {
-      const group = groups.get(label);
-      const profit = totalProfit(group);
-      let change = null;
-      if (label !== '日付不明') {
-        const previous = previousPeriod(label, unit);
-        const baseline = profits.has(previous) ? profits.get(previous) : 0;
-        if (profits.size && profit != null && baseline != null) change = profit - baseline;
-        profits.set(label, profit);
-      }
-      cumulative = cumulative == null || profit == null ? null : cumulative + profit;
-      const row = rows.insertRow(0);
-      const button = document.createElement('button');
-      button.textContent = label;
-      button.onclick = () => {
-        if (selectPeriod({ unit, label }, comparison)) markPeriod();
-      };
-      row.insertCell().append(button);
-      row.insertCell().textContent = group.length + '回';
-      for (const amount of [profit, change, cumulative]) {
-        const cell = row.insertCell();
-        const sign = cell.cellIndex === 3 && amount > 0 ? '+' : '';
-        cell.textContent = amount == null ? '—' : sign + number(amount) + '円';
-        if (amount < 0) cell.className = 'loss';
-      }
+    const label = period ? period.label + '（日本時間）' : '全期間';
+    $('#period-info').textContent = label + (groups.size ? 'の決済分' : 'の決済はありません。');
+    for (const group of groups.values()) {
+      const row = rows.insertRow();
+      row.insertCell().textContent = [group.ticker, group.name].filter(Boolean).join(' ') || '不明';
+      row.insertCell().textContent = group.side;
+      const profit = totalProfit(group.sales);
+      const cell = row.insertCell();
+      cell.textContent = profit == null ? '—' : number(profit) + '円';
+      if (profit < 0) cell.className = 'loss';
     }
-    markPeriod();
     return selection;
   }
 
@@ -387,9 +362,9 @@
     $('#profit').textContent = profit == null ? '—' : number(profit) + '円';
     for (const button of document.querySelectorAll('#periods button')) {
       button.disabled = !sales.length && button.dataset.period !== 'all';
-      button.onclick = () => showHistory(sales, button);
+      button.onclick = () => showHistory(button);
     }
-    const initialSelection = showHistory(sales, $('#periods button'));
+    const initialSelection = showHistory($('#periods button'));
     renderNews(snapshot);
     $('#menu').hidden = false;
     selectMenu($('#menu button'));

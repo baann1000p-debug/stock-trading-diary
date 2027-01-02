@@ -156,6 +156,8 @@ h1 {
   border-bottom: 1px solid #e4eae7;
 }
 #profit-history :first-child:is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: left;
 }
 #profit-history thead th {
@@ -190,17 +192,6 @@ h1 {
 #periods button {
   padding: 10px 2px;
   font-size: 14px;
-}
-#history-rows button {
-  padding: 5px 8px;
-  font-size: inherit;
-}
-#history-rows tr.selected {
-  background: #e6f4ed;
-}
-#history-rows button[aria-pressed='true'] {
-  background: #106854;
-  color: white;
 }
 #menu button {
   padding: 12px 4px;
