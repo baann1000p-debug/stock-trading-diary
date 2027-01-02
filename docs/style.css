@@ -285,3 +285,20 @@ dd {
     padding: 12px;
   }
 }
+
+.chart-link {
+  display: inline-block;
+  padding: 10px 14px;
+  margin: 4px 12px 4px 0;
+  border-radius: 10px;
+  background: #106854;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.chart-link:hover,
+.chart-link:focus-visible {
+  background: #074c3e;
+  text-decoration: underline;
+}

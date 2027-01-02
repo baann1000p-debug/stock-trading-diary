@@ -246,6 +246,18 @@
       const info = [side, stock.recommended_at && '推薦日 ' + date(stock.recommended_at)];
       if (info.some(Boolean)) add(pick, 'small', info.filter(Boolean).join(' · '));
       add(pick, 'p', '推薦理由　' + (stock.reason || '記録なし'));
+      const ticker = String(stock.ticker ?? '').trim().toUpperCase();
+      const code = ticker.match(/^([0-9][0-9A-Z][0-9][0-9A-Z])(?:\.([TNSF]))?$/);
+      if (code) {
+        const symbol = code[1] + '.' + (code[2] || 'T');
+        const chart = add(pick, 'a', 'チャートを開く ↗');
+        chart.className = 'chart-link';
+        chart.href = 'https://finance.yahoo.co.jp/quote/' + symbol + '/chart';
+        chart.target = '_blank';
+        chart.rel = 'noopener noreferrer';
+        chart.setAttribute('aria-label', symbol + ' のチャートをYahoo!ファイナンスで開く（別タブ）');
+        add(pick, 'small', 'Yahoo!ファイナンス');
+      }
     }
   }
 

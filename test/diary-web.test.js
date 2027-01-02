@@ -214,3 +214,26 @@ test('推薦銘柄の売買区分と日本時間の本日を組み合わせて�
     jest.useRealTimers();
   }
 });
+
+test('国内株のチャートを別タブで開くリンクを売買区分に合わせて表示する', async () => {
+  const recommendedStocks = [
+    { ticker: '7203.T', side: 'BUY' },
+    { ticker: '130a', side: 'SELL' },
+    { ticker: '../invalid', side: 'BUY' },
+  ];
+  fetch.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ private: true, visibility: 'private', full_name: 'me/private' }),
+  }).mockResolvedValueOnce({ status: 404 })
+    .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ recommendedStocks }) });
+  await document.querySelector('#connect').onsubmit({ preventDefault() {} });
+  document.querySelector('[aria-controls="picks-panel"]').click();
+  expect(document.querySelectorAll('#picks a')).toHaveLength(2);
+  const link = document.querySelector('#picks a');
+  expect(link.href).toBe('https://finance.yahoo.co.jp/quote/7203.T/chart');
+  expect(link.target).toBe('_blank');
+  expect(link.rel).toBe('noopener noreferrer');
+  document.querySelector('#pick-filters [value="SELL"]').click();
+  expect(document.querySelector('#picks a').href).toBe('https://finance.yahoo.co.jp/quote/130A.T/chart');
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
