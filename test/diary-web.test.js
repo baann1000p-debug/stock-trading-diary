@@ -179,3 +179,38 @@ test('日記の接続・日本語メモの保存・競合時の保持・絞り�
   get('state').onchange();
   expect(get('list').childElementCount).toBe(0);
 });
+
+test('推薦銘柄の売買区分と日本時間の本日を組み合わせて切り替える', async () => {
+  jest.useFakeTimers({ now: new Date('2027-01-01T15:30:00Z') });
+  try {
+    const recommendedStocks = [
+      { ticker: 'A', side: 'BUY', recommended_at: '2027-01-01T15:00:00Z' },
+      { ticker: 'B', side: 'SELL', recommended_at: '2027-01-01T14:59:59Z' },
+      { ticker: 'C', side: 'BUY' },
+    ];
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ private: true, visibility: 'private', full_name: 'me/private' }),
+    }).mockResolvedValueOnce({ status: 404 })
+      .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ recommendedStocks }) });
+    await document.querySelector('#connect').onsubmit({ preventDefault() {} });
+    document.querySelector('[aria-controls="picks-panel"]').click();
+    const [both, buy, sell, today, all] = document.querySelectorAll('#pick-filters button');
+    const tickers = () => Array.from(document.querySelectorAll('#picks h2'), (el) => el.textContent);
+    expect(tickers()).toEqual(['A', 'B', 'C']);
+    buy.click();
+    expect(tickers()).toEqual(['A', 'C']);
+    today.click();
+    expect(tickers()).toEqual(['A']);
+    sell.click();
+    expect(today.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('#picks').textContent).toContain('条件に合う推薦銘柄はありません');
+    all.click();
+    expect(tickers()).toEqual(['B']);
+    both.click();
+    expect(tickers()).toEqual(['A', 'B', 'C']);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  } finally {
+    jest.useRealTimers();
+  }
+});

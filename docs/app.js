@@ -207,12 +207,38 @@
       add(card, 'h2', topic.newsTitle || '見出しなし');
       if (topic.newsSummary) add(card, 'p', topic.newsSummary);
     }
-    if (!Array.isArray(snapshot?.recommendedStocks)) {
-      picks.textContent = '推薦銘柄は未同期です。';
+    const stocks = snapshot?.recommendedStocks;
+    const filters = $('#pick-filters');
+    filters.hidden = !Array.isArray(stocks) || !stocks.length;
+    if (filters.hidden) {
+      picks.textContent = Array.isArray(stocks) ? '推薦銘柄はありません。' : '推薦銘柄は未同期です。';
       return;
     }
-    for (const stock of snapshot.recommendedStocks) {
-      if (!stock) continue;
+    const [sideGroup, periodGroup] = filters.children;
+    const selected = (group) => group.querySelector('[aria-pressed="true"]').value;
+    function renderPicks() {
+      picks.replaceChildren();
+      const side = selected(sideGroup);
+      const todayOnly = selected(periodGroup) === 'today';
+      const today = date(new Date());
+      for (const stock of stocks) {
+        if (!stock || (side !== 'all' && stock.side !== side)) continue;
+        if (todayOnly && date(stock.recommended_at) !== today) continue;
+        renderPick(stock);
+      }
+      if (!picks.childElementCount) picks.textContent = '条件に合う推薦銘柄はありません。';
+    }
+    for (const button of filters.querySelectorAll('button')) {
+      button.onclick = () => {
+        for (const option of button.parentElement.children) {
+          option.setAttribute('aria-pressed', String(option === button));
+        }
+        renderPicks();
+      };
+    }
+    renderPicks();
+
+    function renderPick(stock) {
       const pick = add(picks, 'section', '');
       pick.className = 'card';
       add(pick, 'h2', [stock.ticker, stock.name].filter(Boolean).join(' '));
@@ -221,7 +247,6 @@
       if (info.some(Boolean)) add(pick, 'small', info.filter(Boolean).join(' · '));
       add(pick, 'p', '推薦理由　' + (stock.reason || '記録なし'));
     }
-    if (!picks.childElementCount) picks.textContent = '推薦銘柄はありません。';
   }
 
   function totalProfit(sales) {
@@ -430,14 +455,16 @@
           {
             ticker: 'DEMO1',
             side: 'BUY',
-            recommended_at: '2026-04-08',
+            recommended_at: new Date().toISOString(),
             name: '青葉工業（架空）',
             reason: '自動組立ラインの新設で、同社の搬送装置の受注増が見込まれます。',
           },
           {
             ticker: 'DEMO2',
+            side: 'SELL',
+            recommended_at: new Date(Date.now() - 86400000).toISOString(),
             name: 'みなと電機（架空）',
-            reason: '既存設備の更新に伴い、制御センサーの需要拡大が期待されます。',
+            reason: '設備更新の延期に伴い、制御センサーの受注減が見込まれます。',
           },
         ],
       }

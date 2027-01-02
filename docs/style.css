@@ -167,6 +167,16 @@ h1 {
 #profit-history .loss {
   color: #ad3535;
 }
+#pick-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 18px;
+}
+#pick-filters [role='group'] {
+  display: flex;
+  gap: 6px;
+}
 #periods,
 #menu {
   display: grid;
@@ -195,6 +205,7 @@ h1 {
 #menu button {
   padding: 12px 4px;
 }
+#pick-filters button[aria-pressed='true'],
 #periods button[aria-pressed='true'],
 #menu button[aria-current='true'] {
   background: #106854;

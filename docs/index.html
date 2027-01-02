@@ -59,6 +59,17 @@
       </section>
       <section id="picks-panel" hidden>
         <h1>推薦銘柄</h1>
+        <div id="pick-filters" hidden>
+          <div role="group" aria-label="売買区分">
+            <button value="all" aria-pressed="true">両方</button>
+            <button value="BUY" aria-pressed="false">買い</button>
+            <button value="SELL" aria-pressed="false">売り</button>
+          </div>
+          <div role="group" aria-label="推薦日">
+            <button value="today" aria-pressed="false">本日</button>
+            <button value="all" aria-pressed="true">すべて</button>
+          </div>
+        </div>
         <div id="picks" class="feed"></div>
       </section>
       <section id="dashboard" hidden>
